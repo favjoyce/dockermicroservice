@@ -1,0 +1,16 @@
+
+
+server:
+  port: 8081
+
+spring:
+  application:
+    name: customerservce
+  datasource:
+    url: jdbc:postgresql://postgres-db:5432/mydb
+    username: root
+    password: secret
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true

@@ -1,0 +1,103 @@
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+
+services:
+  postgres-db:
+    image: postgres:15
+    container_name: postgres-db
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: mydb
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U root -d mydb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Create the missing databases after PostgreSQL is ready
+  init-db:
+    image: postgres:15
+    container_name: init-db
+    networks:
+      - app-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: secret
+    entrypoint: |
+      sh -c "
+      until psql -h postgres-db -U root -d mydb -c 'SELECT 1' >/dev/null 2>&1; do sleep 1; done;
+      psql -h postgres-db -U root -d mydb -c 'CREATE DATABASE orderdb;' 2>/dev/null || echo 'orderdb already exists'
+      psql -h postgres-db -U root -d mydb -c 'CREATE DATABASE customerdb;' 2>/dev/null || echo 'customerdb already exists'
+      echo 'Databases created (or already exist)'
+      exit 0
+      "
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    networks:
+      - app-network
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres-db
+
+  order-svc:
+    build: ./orderservce
+    container_name: order-svc
+    networks:
+      - app-network
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/orderdb
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: secret
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+
+  customer-svc:
+    build: ./customerservce
+    container_name: customer-svc
+    networks:
+      - app-network
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/customerdb
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: secret
+      ORDER_SERVICE_URL: http://order-svc:8082
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+      order-svc:
+        condition: service_started
+
+  react-frontend:
+    build: ./order-dashboard - Copy
+    container_name: react-app
+    networks:
+      - app-network
+    ports:
+      - "3000:80"
+    depends_on:
+      - customer-svc
+      - order-svc

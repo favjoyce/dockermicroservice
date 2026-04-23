@@ -1,0 +1,46 @@
+services:
+  mongo:
+    image: mongo:5.0.1
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=root
+      - MONGO_INITDB_ROOT_PASSWORD=password
+    networks:
+      - mongo
+    volumes:
+      - data:/data/db           # fixed volume path
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongo-express:
+    image: mongo-express
+    container_name: mongo-express
+    ports:
+      - "8081:8081"             # ensure host port mapping
+    environment:
+      - ME_CONFIG_MONGODB_AUTH_DATABASE=admin
+      - ME_CONFIG_BASICAUTH_USERNAME=root
+      - ME_CONFIG_BASICAUTH_PASSWORD=secret
+      - ME_CONFIG_MONGODB_ADMINUSERNAME=root
+      - ME_CONFIG_MONGODB_ADMINPASSWORD=password
+      # Use host.docker.internal on Windows to bypass container DNS issues
+      - ME_CONFIG_MONGODB_SERVER=host.docker.internal
+      - ME_CONFIG_MONGODB_PORT=27017
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: always
+    networks:
+      - mongo
+
+volumes:
+  data: {}
+
+networks:
+  mongo:
+    name: mongo

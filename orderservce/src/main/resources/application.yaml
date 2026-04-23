@@ -1,0 +1,14 @@
+
+server:
+  port: 8082
+
+spring:
+  application:
+    name: orderservce
+  datasource:
+    url: jdbc:postgresql://postgres-db:5432/mydb
+    username: root
+    password: secret
+  jpa:
+    hibernate:
+      ddl-auto: update
